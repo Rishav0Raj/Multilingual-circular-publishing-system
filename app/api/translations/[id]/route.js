@@ -65,11 +65,16 @@ export const POST = guard(["super_admin", "reviewer", "official"], async (req, {
     }
     case "retranslate": {
       if (user.role === "official") throw new HttpError(403, "Only reviewers can request retranslation");
-      await log({ reason: body.reason }); runTranslation(t._id).catch(console.error); break;
+      await log({ reason: body.reason });
+      if (process.env.VERCEL) await runTranslation(t._id).catch(console.error);
+      else runTranslation(t._id).catch(console.error);
+      break;
     }
     case "retry": {
       if (t.status !== "failed") throw new HttpError(400, "Only failed translations can be retried");
-      runTranslation(t._id).catch(console.error); break;
+      if (process.env.VERCEL) await runTranslation(t._id).catch(console.error);
+      else runTranslation(t._id).catch(console.error);
+      break;
     }
     case "regenerate": {
       if (user.role === "official") throw new HttpError(403, "Not allowed");

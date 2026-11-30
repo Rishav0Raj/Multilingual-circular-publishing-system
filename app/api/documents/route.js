@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import fs from "fs/promises";
+import os from "os";
 import path from "path";
 import mongoose from "mongoose";
 import { z } from "zod";
@@ -53,8 +54,9 @@ export const POST = guard(["super_admin", "official"], async (req, ctx, user) =>
   if (!blocks.length) throw new HttpError(422, "No text found. Scanned PDFs need OCR, which is not included in this version.");
 
   const key = `${sha256}.${ext}`;
-  await fs.mkdir(path.join(process.cwd(), "uploads"), { recursive: true });
-  await fs.writeFile(path.join(process.cwd(), "uploads", key), buf);
+  const uploadDir = process.env.VERCEL ? path.join(os.tmpdir(), "uploads") : path.join(process.cwd(), "uploads");
+  await fs.mkdir(uploadDir, { recursive: true });
+  await fs.writeFile(path.join(uploadDir, key), buf);
 
   const count = await Document.countDocuments();
   const doc = await Document.create({
@@ -66,6 +68,7 @@ export const POST = guard(["super_admin", "official"], async (req, ctx, user) =>
   const trans = await Translation.insertMany(data.targetLanguages.map((language) => ({ document: doc._id, language })));
   await audit(user, "document.upload", "Document", doc._id, { docId: doc.docId, languages: data.targetLanguages });
   await recomputeDocStatus(doc._id);
-  trans.forEach((t) => runTranslation(t._id).catch((e) => console.error("translation failed", e)));
+  const runAll = trans.map((t) => runTranslation(t._id).catch((e) => console.error("translation failed", e)));
+  if (process.env.VERCEL) await Promise.allSettled(runAll);
   return json({ id: doc._id, docId: doc.docId }, 201);
 });
